@@ -3,7 +3,7 @@ from mathutils import Vector
 from pathlib import Path
 
 # 30-second, silent, stylized 3D stick-fighter short.
-W,H,FPS,DURATION = 270,480,8,30
+W,H,FPS,DURATION = 360,640,10,30
 OUT = Path("output")
 OUT.mkdir(exist_ok=True)
 bpy.ops.object.select_all(action="SELECT")
@@ -134,19 +134,37 @@ scene_setup()
 hero=make_fighter("Ruby Fighter",red,-2.0,1)
 rival=make_fighter("Blue Fighter",blue,2.0,-1)
 
-# 7 key poses, interpolated smoothly across a complete fight.
-beats=[
- (1,-2.0,2.0,"guard","guard",0,0),
- (4,-1.65,1.75,"punch","guard",0,0),
- (8,-1.8,1.9,"guard","down",0,0),
- (12,-1.5,1.55,"kick","guard",0,0),
- (16,-1.4,1.4,"jump","jump",0.75,0.65),
- (21,-1.5,1.6,"guard","down",0,0),
- (26,-1.8,1.8,"guard","down",0,0),
- (30,-1.8,1.8,"guard","down",0,0)
-]
+# Build the choreography from today's Gemini story so different stories
+# produce different action sequences rather than the same fixed fight.
+import hashlib, random
+story_data=json.loads(Path("story.txt").read_text(encoding="utf-8"))
+story_text=str(story_data.get("story",""))
+seed=int(hashlib.sha256((str(story_data.get("title",""))+story_text).encode("utf-8")).hexdigest()[:8],16)
+rng=random.Random(seed)
+hero_actions=["punch","guard","kick","jump"]
+rival_actions=["guard","punch","jump","down"]
+rng.shuffle(hero_actions)
+rng.shuffle(rival_actions)
+hero_positions=[-2.0,-1.7,-1.45,-1.25,-1.5,-1.65,-1.8,-1.8]
+rival_positions=[2.0,1.85,1.6,1.45,1.35,1.55,1.8,1.8]
+beats=[]
+times=[1,4,8,12,16,20,25,30]
+for i,sec in enumerate(times):
+    if i==0:
+        hp,bp="guard","guard"
+    elif i==7:
+        hp,bp="guard","down"
+    else:
+        hp=hero_actions[(i-1)%len(hero_actions)]
+        bp="down" if i==6 else rival_actions[(i-1)%len(rival_actions)]
+    hj=round(rng.uniform(0.35,0.9),2) if hp=="jump" else 0
+    bj=round(rng.uniform(0.35,0.85),2) if bp=="jump" else 0
+    hx=hero_positions[i]+rng.uniform(-0.12,0.12)
+    bx=rival_positions[i]+rng.uniform(-0.12,0.12)
+    beats.append((sec,hx,bx,hp,bp,hj,bj))
+print("Story-driven choreography:", story_data.get("title","Untitled"), beats)
 for sec,hx,bx,hp,bp,hj,bj in beats:
-    frame=int(sec*FPS)
+    frame=max(1,int(sec*FPS))
     pose(hero,frame,hx,hp,hj)
     pose(rival,frame,bx,bp,bj)
 # Blender 5.x keyframe interpolation defaults are smooth Bezier.
